@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Realtime Chat</title>
+</head>
+
+<body>
+
+    <h1>Realtime Chat App</h1>
+
+    <input
+        type="text"
+        id="roomInput"
+        placeholder="Enter room name"
+    >
+
+    <br><br>
+
+    <input
+        type="text"
+        id="tokenInput"
+        placeholder="Paste JWT token"
+    >
+
+    <br><br>
+
+    <button onclick="joinRoom()">
+        Join Room
+    </button>
+
+    <hr>
+
+    <ul id="messages"></ul>
+
+    <br>
+
+    <input
+        type="text"
+        id="messageInput"
+        placeholder="Enter message"
+    >
+
+    <button onclick="sendMessage()">
+        Send
+    </button>
+    <input
+        type="text"
+        id="receiverInput"
+        placeholder="Receiver username"
+    >
+
+    <button onclick="sendPrivateMessage()">
+        Send Private
+    </button>
+    <script>
+
+        let ws = null
+        let typingTimeout
+
+        function addMessage(message) {
+
+            const messages =
+                document.getElementById("messages")
+
+            const li =
+                document.createElement("li")
+
+            li.textContent = message
+
+            messages.appendChild(li)
+        }
+
+        function joinRoom() {
+
+            const room =
+                document.getElementById(
+                    "roomInput"
+                ).value
+
+            const token =
+                document.getElementById(
+                    "tokenInput"
+                ).value
+
+            ws = new WebSocket(
+                `ws://127.0.0.1:8000/ws/${room}?token=${token}`
+            )
+
+            ws.onopen = () => {
+
+                addMessage(
+                    `Connected to room: ${room}`
+                )
+            }
+
+            ws.onmessage = (event) => {
+
+                const data = JSON.parse(event.data)
+
+                console.log(data)
+
+                if (data.type === "message") {
+
+                    addMessage(
+                        `${data.username}: ${data.content}`
+                    )
+                }
+
+                else if (data.type === "typing") {
+
+                    addMessage(
+                        `${data.username} is typing...`
+                    )
+                }
+
+                else if (
+                    data.type === "stop_typing"
+                ) {
+
+                    addMessage(
+                        `${data.username} stopped typing`
+                    )
+                }
+
+                else if (
+                    data.type === "private_message"
+                ) {
+
+                    addMessage(
+                        `[PRIVATE] ${data.sender}: ${data.content}`
+                    )
+                }
+
+                else if (
+                    data.type === "private_typing"
+                ) {
+
+                    addMessage(
+                        `[PRIVATE] ${data.username} is typing...`
+                    )
+                }
+
+                else if (
+                    data.type === "error"
+                ) {
+
+                    addMessage(
+                        `[ERROR] ${data.message}`
+                    )
+                }
+
+                else if (data.type === "pong") {
+
+                    console.log("Heartbeat received")
+                }
+            }
+            ws.onclose = () => {
+
+                addMessage(
+                    "Disconnected from server"
+                )
+            }
+        }
+
+        function sendMessage() {
+
+            const input =
+                document.getElementById(
+                    "messageInput"
+                )
+
+            ws.send(JSON.stringify({
+
+                type: "message",
+
+                content: input.value
+            }))
+
+            input.value = ""
+        }
+
+        setInterval(() => {
+
+            if (
+                ws &&
+                ws.readyState === WebSocket.OPEN
+            ) {
+
+                ws.send(JSON.stringify({
+
+                    type: "ping"
+                }))
+            }
+
+        }, 30000)
+
+        function sendPrivateMessage() {
+
+            const receiver =
+                document.getElementById(
+                    "receiverInput"
+                ).value
+
+            const input =
+                document.getElementById(
+                    "messageInput"
+                )
+
+            ws.send(JSON.stringify({
+
+                type: "private_message",
+
+                to: receiver,
+
+                content: input.value
+            }))
+
+            input.value = ""
+        }
+
+        const messageInput =
+            document.getElementById(
+                "messageInput"
+            )
+
+        messageInput.addEventListener(
+            "input",
+            () => {
+
+                clearTimeout(typingTimeout)
+
+                const receiver =
+                    document.getElementById(
+                        "receiverInput"
+                    ).value
+
+                if (receiver) {
+
+                    ws.send(JSON.stringify({
+
+                        type: "private_typing",
+
+                        to: receiver
+                    }))
+
+                } else {
+
+                    ws.send(JSON.stringify({
+
+                        type: "typing"
+                    }))
+                }
+
+                typingTimeout = setTimeout(() => {
+
+                    if (receiver) {
+
+                        ws.send(JSON.stringify({
+
+                            type: "private_stop_typing",
+
+                            to: receiver
+                        }))
+
+                    } else {
+
+                        ws.send(JSON.stringify({
+
+                            type: "stop_typing"
+                        }))
+                    }
+
+                }, 1000)
+            }
+        )
+
+    </script>
+
+</body>
+
+</html>
